@@ -59,6 +59,11 @@
       <div class="chips"><button id="kindStep" class="pill on">Step</button><button id="kindNote" class="pill">Note</button><button id="savePreset" class="pill">+ Save as button</button></div>
       <div class="chips" id="presets"></div>
     </div>
+    <div id="nudgeBar" hidden>
+      <div class="nudge-label">⚡ Phantom is working — send a live nudge</div>
+      <div class="nudge-row"><input id="nudgeText" maxlength="160" placeholder="FASTER! HURRY UP! QUICKER!" aria-label="Send Phantom a live nudge"><button id="nudgeSend" class="pill">Send</button></div>
+      <div class="chips nudge-chips"><button class="pill" type="button" data-nudge="FASTER!!!">FASTER!!!</button><button class="pill" type="button" data-nudge="HURRY UP!">HURRY UP!</button><button class="pill" type="button" data-nudge="QUICKER QUICKER!">QUICKER!</button><button class="pill" type="button" data-nudge="BRO I'M WAITING 😭">I'M WAITING 😭</button></div>
+    </div>
     <div id="chip" hidden></div>
     <textarea id="text" rows="1" maxlength="4000" placeholder="Ask Phantom..."></textarea>
     <div class="row">

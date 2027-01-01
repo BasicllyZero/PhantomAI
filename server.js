@@ -76,6 +76,7 @@ async function autoReply(chat) {
   if (aiCount >= DAILY_LIMIT) return tellAdmins('aierror', 'Daily Real AI limit reached. Answer this one yourself.');
   aiCount++;
   busy.add(chat.id);
+  chat.nudges ||= [];
   const asked = chat.messages.at(-1).id;
   try {
     const history = chat.messages.filter(m => !m.kind).slice(-16).map(m => ({
@@ -97,7 +98,9 @@ async function autoReply(chat) {
     if (!text) throw new Error('HiAPI sent an empty reply');
     // Drop the answer if Phantom replied, switched it off, or a newer message arrived.
     if (wanted() && chat.messages.at(-1).id === asked) {
-      const msg = { id: id(), from: 'ai', text, at: Date.now(), auto: true };
+      const nudges = (chat.nudges || []).splice(0);
+      const reaction = nudges.length ? (nudges.length > 2 ? `OKAY OKAY 😭 I HEARD YOU — ${nudges.length} speed requests received.\n\n` : 'I HEARD YOU 😭 Let me cook.\n\n') : '';
+      const msg = { id: id(), from: 'ai', text: reaction + text, at: Date.now(), auto: true };
       chat.messages.push(msg);
       chat.waiting = false;
       const { messages, ...meta } = chat;
@@ -250,6 +253,21 @@ async function api(req, res, url) {
     const added = importAccount(me, data);
     for (const u of users.values()) sendInit(u);
     return json(res, 200, { added, settings: data.settings });
+  }
+
+  if (route === '/api/nudge' && req.method === 'POST') {
+    if (me.admin) return json(res, 403, { error: 'Only chat users can send live nudges' });
+    const b = await readBody(req, 20000);
+    const chat = chats.get(String(b.chatId || ''));
+    const text = String(b.text || '').trim().slice(0, 160);
+    if (!chat || !canSee(me, chat)) return json(res, 404, { error: 'Chat not found' });
+    if (!chat.waiting) return json(res, 409, { error: 'Phantom is not working on this chat right now' });
+    if (!text) return json(res, 400, { error: 'Write a nudge first' });
+    chat.nudges ||= [];
+    if (chat.nudges.length >= 20) chat.nudges.shift();
+    chat.nudges.push({ text, at: Date.now() });
+    tellAdmins('nudge', { chatId: chat.id, userName: chat.userName, text });
+    return json(res, 200, { ok: true });
   }
 
   if (route === '/api/send' && req.method === 'POST') {

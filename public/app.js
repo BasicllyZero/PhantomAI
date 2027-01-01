@@ -194,7 +194,8 @@ function renderChat() {
   $('#aiBtn').textContent = ai ? 'Real AI: On' : 'Real AI: Off';
   $('#aiBtn').classList.toggle('on', ai);
   const box = $('#messages');
-  $('#nudgeBar').hidden = !c || me.admin || !c.waiting;
+  const nudgeBar = $('#nudgeBar');
+  if (nudgeBar) nudgeBar.hidden = !c || me.admin || !c.waiting;
   if (!c) return box.replaceChildren();
   if (box.dataset.chat !== c.id) { box.replaceChildren(); box.dataset.chat = c.id; }
   box.querySelector('.thinking')?.remove();

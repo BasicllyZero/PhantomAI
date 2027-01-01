@@ -154,6 +154,7 @@ function start() {
     if (current === c.id) renderChat();
   });
   on('ai', list => { aiUsers = new Set(list); renderChat(); });
+  on('nudge', ({ chatId, text, userName }) => { if (me.admin) notify(`${userName}: ${text}`, chatId); });
   on('aierror', text => toast(text));
   on('reveal', () => $('#revealScreen').hidden = false);
   source.onerror = () => { if (source.readyState === EventSource.CLOSED) { store.set(null); location.reload(); } };
@@ -193,6 +194,7 @@ function renderChat() {
   $('#aiBtn').textContent = ai ? 'Real AI: On' : 'Real AI: Off';
   $('#aiBtn').classList.toggle('on', ai);
   const box = $('#messages');
+  $('#nudgeBar').hidden = !c || me.admin || !c.waiting;
   if (!c) return box.replaceChildren();
   if (box.dataset.chat !== c.id) { box.replaceChildren(); box.dataset.chat = c.id; }
   box.querySelector('.thinking')?.remove();
@@ -316,6 +318,16 @@ async function send() {
   sending = false;
 }
 $('#send').onclick = send;
+$('#nudgeSend').onclick = async () => {
+  const value = $('#nudgeText').value.trim();
+  if (!value || !current) return;
+  $('#nudgeSend').disabled = true;
+  try { await post('/api/nudge', { chatId: current, text: value }); $('#nudgeText').value = ''; toast('Phantom heard you 👀'); }
+  catch (e) { toast(e.message || "Couldn't send that"); }
+  finally { $('#nudgeSend').disabled = false; }
+};
+$('#nudgeText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#nudgeSend').click(); } };
+document.querySelectorAll('[data-nudge]').forEach(b => b.onclick = () => { $('#nudgeText').value = b.dataset.nudge; $('#nudgeSend').click(); });
 
 applyPrefs();
 if (token) start();

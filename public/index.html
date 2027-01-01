@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>PhantomAI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="gate">
+  <div class="ghost-slot"></div>
+  <form id="gateForm" autocomplete="off">
+    <h1 id="gateTitle">What should Phantom call you?</h1>
+    <input id="gateInput" maxlength="64" placeholder="Your name" enterkeyhint="go">
+    <p id="gateError"></p>
+    <button class="primary">Continue</button>
+    <button type="button" id="skip" class="ghost-btn" hidden>Skip</button>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <div id="scrim"></div>
+  <aside id="drawer">
+    <div class="brand">PhantomAI</div>
+    <div id="adminPanel" hidden>
+      <h3>Online <span id="count">0</span></h3>
+      <ul id="online"></ul>
+      <button id="reveal" class="ghost-btn">Reveal prank</button>
+    </div>
+    <h3 id="listTitle">Recents</h3>
+    <ul id="chatList"></ul>
+    <button id="newChat" class="primary">New chat</button>
+  </aside>
+  <header>
+    <button id="menu" aria-label="Menu"><i></i><i></i></button>
+    <span id="title"></span>
+  </header>
+  <div id="scroll">
+    <div id="home">
+      <div class="ghost-slot"></div>
+      <h2 id="hello">What can I help with?</h2>
+    </div>
+    <div id="messages"></div>
+  </div>
+  <div id="composer">
+    <div id="effort">
+      <div class="label" id="effortName">Instant</div>
+      <div class="track"><div class="fill"></div><i></i><i></i><i></i><i></i><input id="range" type="range" min="0" max="3" step="1" value="0" aria-label="Effort"></div>
+    </div>
+    <div id="chip" hidden></div>
+    <textarea id="text" rows="1" maxlength="4000" placeholder="Ask Phantom..."></textarea>
+    <div class="row">
+      <label class="icon" aria-label="Attach file">+<input id="file" type="file" hidden></label>
+      <button id="effortBtn" class="pill">Instant</button>
+      <button id="send" class="icon" aria-label="Send">↑</button>
+    </div>
+    <small>Chats may be reviewed.</small>
+  </div>
+</main>
+
+<div id="toast"></div>
+<div id="revealScreen" hidden><div><div class="ghost-slot"></div><h1>Boo! You got pranked 👻</h1><p>PhantomAI was a real person the whole time.</p><button class="primary" id="closeReveal">Okay, you got me</button></div></div>
+
+<template id="ghostTpl">
+  <svg class="mascot" viewBox="0 0 120 130" aria-hidden="true">
+    <path class="body" d="M60 8C33 8 18 29 18 57v58c9 10 17-8 28 0s19 8 28 0 19 10 28 0V57C102 29 87 8 60 8z"/>
+    <g class="eyes"><ellipse cx="45" cy="56" rx="7" ry="10"/><ellipse cx="75" cy="56" rx="7" ry="10"/></g>
+    <path class="mouth" d="M50 78q10 9 20 0"/>
+  </svg>
+</template>
+<script src="app.js"></script>
+</body>
+</html>

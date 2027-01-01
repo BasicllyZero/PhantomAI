@@ -15,6 +15,13 @@ const users = new Map();   // token -> {id,name,admin,streams:Set}
 const chats = new Map();   // chatId -> {id,userId,userName,title,messages,waiting}
 const files = new Map();   // fileId -> {chatId,name,type,buf}
 const attempts = new Map();
+const aiUsers = new Set();  // userIds answered by the real AI
+const busy = new Set();     // chatIds with a request in flight
+const HIAPI_KEY = process.env.HIAPI_KEY || '';
+const HIAPI_URL = process.env.HIAPI_URL || 'https://api.hiapi.sh/v1';
+const HIAPI_MODEL = process.env.HIAPI_MODEL || 'deepseek-v4.1-flash';
+const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 300;  // caps spend
+let aiDay = '', aiCount = 0;
 let stored = 0;
 
 const id = () => crypto.randomBytes(16).toString('hex');
@@ -36,8 +43,9 @@ function readBody(req, max = MAX_FILE * 1.4 + 20000) {
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts) || '{}') || {}); } catch (e) { reject(e); } });
   });
 }
+const hide = (key, value) => key === 'auto' ? undefined : value;
 const emit = (u, event, data) => {
-  for (const r of u.streams) r.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  for (const r of u.streams) r.write(`event: ${event}\ndata: ${JSON.stringify(data, u.admin ? null : hide)}\n\n`);
 };
 const canSee = (u, chat) => u.admin || chat.userId === u.id;
 const broadcast = (chat, event, data) => {
@@ -51,8 +59,59 @@ const pushPresence = () => {
 const sendInit = u => emit(u, 'init', {
   me: { id: u.id, name: u.name, admin: u.admin },
   chats: [...chats.values()].filter(c => canSee(u, c)),
-  online: u.admin ? online() : []
+  online: u.admin ? online() : [],
+  aiUsers: u.admin ? [...aiUsers] : []
 });
+
+const tellAdmins = (event, data) => {
+  for (const u of users.values()) if (u.admin) emit(u, event, data);
+};
+
+// Answers a waiting chat with the real model, if Phantom switched it on for that person.
+async function autoReply(chat) {
+  const wanted = () => aiUsers.has(chat.userId) && chat.waiting && chat.messages.at(-1)?.from === 'user';
+  if (!wanted() || busy.has(chat.id)) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== aiDay) { aiDay = today; aiCount = 0; }
+  if (aiCount >= DAILY_LIMIT) return tellAdmins('aierror', 'Daily Real AI limit reached. Answer this one yourself.');
+  aiCount++;
+  busy.add(chat.id);
+  const asked = chat.messages.at(-1).id;
+  try {
+    const history = chat.messages.filter(m => !m.kind).slice(-16).map(m => ({
+      role: m.from === 'user' ? 'user' : 'assistant',
+      content: ((m.text || '') + (m.file ? `\n[Attached file "${m.file.name}" - you cannot open it]` : '')).slice(0, 4000)
+    }));
+    const r = await fetch(HIAPI_URL + '/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + HIAPI_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: HIAPI_MODEL,
+        max_tokens: 2000,
+        messages: [{ role: 'system', content: 'You are PhantomAI, a friendly, helpful chat assistant. Reply in plain text without markdown. Keep answers short unless asked for detail.' }, ...history]
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+    if (!r.ok) throw new Error(`HiAPI returned ${r.status}`);
+    const text = String((await r.json()).choices?.[0]?.message?.content || '').trim().slice(0, 8000);
+    if (!text) throw new Error('HiAPI sent an empty reply');
+    // Drop the answer if Phantom replied, switched it off, or a newer message arrived.
+    if (wanted() && chat.messages.at(-1).id === asked) {
+      const msg = { id: id(), from: 'ai', text, at: Date.now(), auto: true };
+      chat.messages.push(msg);
+      chat.waiting = false;
+      const { messages, ...meta } = chat;
+      broadcast(chat, 'message', { chat: meta, msg: msg });
+    }
+  } catch (e) {
+    console.error('Real AI:', e.message);
+    tellAdmins('aierror', 'Real AI failed: ' + e.message);
+    busy.delete(chat.id);
+    return;
+  }
+  busy.delete(chat.id);
+  autoReply(chat);
+}
 
 // AES-256-GCM: any edit to the file, including the notice, makes it fail to open.
 function seal(data) {
@@ -225,7 +284,18 @@ async function api(req, res, url) {
     chat.waiting = !me.admin || !!msg.kind;
     const { messages, ...meta } = chat;
     broadcast(chat, 'message', { chat: meta, msg });
+    if (!me.admin) autoReply(chat);
     return json(res, 200, { chatId: chat.id });
+  }
+
+  if (route === '/api/ai' && req.method === 'POST' && me.admin) {
+    const b = await readBody(req);
+    const userId = String(b.userId || '');
+    if (b.on && !HIAPI_KEY) return json(res, 503, { error: 'Add HIAPI_KEY in Render first' });
+    if (b.on) aiUsers.add(userId); else aiUsers.delete(userId);
+    tellAdmins('ai', [...aiUsers]);
+    if (b.on) for (const c of chats.values()) if (c.userId === userId) autoReply(c);
+    return json(res, 200, { ok: true });
   }
 
   if (route === '/api/reveal' && req.method === 'POST' && me.admin) {

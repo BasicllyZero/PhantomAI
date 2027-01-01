@@ -109,3 +109,4 @@ label.ghost-btn{text-align:center}
 .msg.note{font-style:italic;color:var(--dim)}
 @keyframes spin{to{transform:rotate(360deg)}}
 body.still *{animation:none!important;transition:none!important}
+#aiBtn{margin-left:auto;flex:none;white-space:nowrap}

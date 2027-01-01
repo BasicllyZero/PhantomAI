@@ -8,5 +8,7 @@ services:
     envVars:
       - key: SAVE_KEY
         generateValue: true
+      - key: HIAPI_KEY
+        sync: false
       - key: ADMIN_CODE
         sync: false

@@ -8,6 +8,7 @@ document.querySelectorAll('.ghost-slot').forEach(s => s.append($('#ghostTpl').co
 let token = store.get(), me, name = '', source;
 let chats = new Map(), online = [], current = null, filterUser = null;
 const unread = new Set();
+let aiUsers = new Set();
 
 // ---------- warning ----------
 let left = 3;
@@ -127,7 +128,7 @@ function start() {
   source = new EventSource('/api/events?token=' + token);
   const on = (ev, fn) => source.addEventListener(ev, e => fn(JSON.parse(e.data)));
   on('init', d => {
-    me = d.me; online = d.online;
+    me = d.me; online = d.online; aiUsers = new Set(d.aiUsers);
     chats = new Map(d.chats.map(c => [c.id, c]));
     $('#adminPanel').hidden = !me.admin;
     $('#effort').classList.remove('open');
@@ -152,6 +153,8 @@ function start() {
     renderList();
     if (current === c.id) renderChat();
   });
+  on('ai', list => { aiUsers = new Set(list); renderChat(); });
+  on('aierror', text => toast(text));
   on('reveal', () => $('#revealScreen').hidden = false);
   source.onerror = () => { if (source.readyState === EventSource.CLOSED) { store.set(null); location.reload(); } };
 }
@@ -185,6 +188,10 @@ function renderChat() {
   $('#home').hidden = !!c;
   $('#title').textContent = c ? (me.admin ? c.userName : c.title) : '';
   $('#composer').hidden = me.admin && !c;
+  const ai = !!c && aiUsers.has(c.userId);
+  $('#aiBtn').hidden = !(me.admin && c);
+  $('#aiBtn').textContent = ai ? 'Real AI: On' : 'Real AI: Off';
+  $('#aiBtn').classList.toggle('on', ai);
   const box = $('#messages');
   if (!c) return box.replaceChildren();
   if (box.dataset.chat !== c.id) { box.replaceChildren(); box.dataset.chat = c.id; }
@@ -209,6 +216,7 @@ function renderChat() {
       d.append(Object.assign(el('a', '', '📎 ' + m.file.name), { href: url, download: m.file.name }));
     }
     if (me.admin && m.effort) d.append(el('div', 'meta', m.effort));
+    if (me.admin && m.auto) d.append(el('div', 'meta', 'Sent by Real AI'));
     if (m.loaded) d.append(el('div', 'meta', 'This message was loaded in'));
     box.append(d);
   }
@@ -254,6 +262,10 @@ function notify(text, chatId) {
 function drawer(on) { $('#drawer').classList.toggle('open', on); $('#scrim').classList.toggle('open', on); }
 $('#menu').onclick = () => { drawer(true); if (me?.admin) window.Notification?.requestPermission?.(); };
 $('#scrim').onclick = () => drawer(false);
+$('#aiBtn').onclick = () => {
+  const c = chats.get(current);
+  post('/api/ai', { userId: c.userId, on: !aiUsers.has(c.userId) }).catch(e => toast(e.message));
+};
 $('#newChat').onclick = () => open(null);
 $('#reveal').onclick = () => { if (confirm('Tell everyone online it was a prank?')) post('/api/reveal', {}); };
 $('#closeReveal').onclick = () => $('#revealScreen').hidden = true;

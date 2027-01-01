@@ -9,6 +9,90 @@ let token = store.get(), me, name = '', source;
 let chats = new Map(), online = [], current = null, filterUser = null;
 const unread = new Set();
 
+// ---------- warning ----------
+let left = 3;
+const countdown = setInterval(() => {
+  left--;
+  $('#warnOk').textContent = left ? `Wait ${left}` : 'I understand';
+  if (!left) { $('#warnOk').disabled = false; clearInterval(countdown); }
+}, 1000);
+$('#gate').inert = $('#app').inert = true;
+$('#warnOk').onclick = () => { $('#warning').hidden = true; $('#gate').inert = $('#app').inert = false; };
+
+// ---------- settings ----------
+const defaults = { accent: '#a78bfa', size: '16px', sound: true, motion: true, presets: ['Ran command', 'Reading files', 'Thinking...', 'Searching the web', 'Writing code', 'Checking my work'] };
+let prefs = { ...defaults };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('phantomPrefs'))); } catch {}
+function applyPrefs() {
+  try { localStorage.setItem('phantomPrefs', JSON.stringify(prefs)); } catch {}
+  document.documentElement.style.setProperty('--accent', prefs.accent);
+  document.documentElement.style.fontSize = prefs.size;
+  document.body.style.fontSize = '1rem';
+  document.body.classList.toggle('still', !prefs.motion);
+  $('#accent').value = prefs.accent; $('#size').value = prefs.size;
+  $('#sound').checked = prefs.sound; $('#motion').checked = prefs.motion;
+  renderPresets();
+}
+$('#accent').oninput = e => { prefs.accent = e.target.value; applyPrefs(); };
+$('#size').onchange = e => { prefs.size = e.target.value; applyPrefs(); };
+$('#sound').onchange = e => { prefs.sound = e.target.checked; applyPrefs(); };
+$('#motion').onchange = e => { prefs.motion = e.target.checked; applyPrefs(); };
+$('#openSettings').onclick = () => { drawer(false); $('#nameInput').value = me.name; $('#nameRow').hidden = me.admin; $('#settings').showModal(); };
+$('#closeSettings').onclick = () => $('#settings').close();
+const done = msg => { $('#settings').close(); toast(msg); };
+$('#saveName').onclick = () => post('/api/rename', { name: $('#nameInput').value }).then(() => done('Username changed')).catch(e => done(e.message));
+$('#saveAccount').onclick = async () => {
+  try {
+    const data = await post('/api/export', { settings: prefs });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)]));
+    a.download = me.name.replace(/[^\p{L}\p{N}]+/gu, '-') + '.phantom';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    done('Account saved');
+  } catch (e) { done(e.message); }
+};
+$('#loadFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    let body;
+    try { body = JSON.parse(await f.text()); } catch { throw new Error('That is not a .phantom file'); }
+    const d = await post('/api/import', body);
+    Object.assign(prefs, d.settings); applyPrefs();
+    done(`Loaded ${d.added} messages`);
+  } catch (err) { done(err.message); }
+};
+$('#logout').onclick = () => {
+  if (!confirm('Log out? Save your account first if you want to keep your chats.')) return;
+  store.set(null); location.reload();
+};
+
+// ---------- work mode (Phantom only) ----------
+let working = false, kind = 'step';
+$('#workBtn').onclick = () => {
+  working = !working;
+  $('#work').hidden = !working;
+  $('#workBtn').classList.toggle('on', working);
+  $('#text').placeholder = working ? 'What are you "doing"? (line 2+ = hidden details)' : 'Ask Phantom...';
+};
+for (const k of ['step', 'note']) {
+  const b = $(k === 'step' ? '#kindStep' : '#kindNote');
+  b.onclick = () => { kind = k; $('#kindStep').classList.toggle('on', k === 'step'); $('#kindNote').classList.toggle('on', k === 'note'); };
+}
+function renderPresets() {
+  $('#presets').replaceChildren(...prefs.presets.map(p => {
+    const b = el('button', 'pill', p);
+    b.onclick = () => current && post('/api/send', { chatId: current, text: p, kind: 'step' }).catch(e => toast(e.message));
+    b.oncontextmenu = e => { e.preventDefault(); if (confirm(`Remove "${p}"?`)) { prefs.presets = prefs.presets.filter(x => x !== p); applyPrefs(); } };
+    return b;
+  }));
+}
+$('#savePreset').onclick = () => {
+  const v = $('#text').value.trim();
+  if (!v) return toast('Type the button text first');
+  prefs.presets = [...new Set([...prefs.presets, v.slice(0, 60)])]; applyPrefs();
+};
+
 // ---------- onboarding ----------
 let step = 1;
 async function join(code) {
@@ -48,6 +132,8 @@ function start() {
     $('#adminPanel').hidden = !me.admin;
     $('#effort').classList.remove('open');
     $('#effortBtn').hidden = $('#newChat').hidden = me.admin;
+    $('#workBtn').hidden = !me.admin;
+    $('#messages').dataset.chat = '';
     $('#listTitle').textContent = me.admin ? 'All chats' : 'Recents';
     $('#hello').textContent = me.admin ? 'Welcome back, Phantom' : `What can I help with, ${me.name}?`;
     renderList(); renderChat();
@@ -59,7 +145,7 @@ function start() {
     if (!c.messages.some(m => m.id === msg.id)) c.messages.push(msg);
     chats.set(c.id, c);
     const incoming = me.admin ? msg.from === 'user' : msg.from === 'ai';
-    if (incoming && (current !== c.id || document.hidden)) {
+    if (incoming && !msg.kind && (current !== c.id || document.hidden)) {
       unread.add(c.id);
       notify(me.admin ? `${c.userName}: ${msg.text || '📎 file'}` : 'Phantom replied', c.id);
     }
@@ -106,16 +192,28 @@ function renderChat() {
   for (const m of c.messages) {
     if (box.querySelector(`[data-id="${m.id}"]`)) continue;
     const mine = (m.from === 'ai') === me.admin;
-    const d = el('div', 'msg ' + (mine ? 'mine' : 'theirs'), m.text);
+    const d = el('div', 'msg ' + (mine ? 'mine' : 'theirs') + (m.kind ? ' ' + m.kind : ''), m.kind === 'step' ? '' : m.text);
+    if (m.kind === 'step') {
+      const [head, ...rest] = m.text.split('\n');
+      const box2 = el(rest.length ? 'details' : 'div');
+      box2.append(el(rest.length ? 'summary' : 'span', 'head', head));
+      if (rest.length) box2.append(el('pre', '', rest.join('\n')));
+      d.append(box2);
+    }
     d.dataset.id = m.id;
-    if (m.file) {
+    if (m.file?.missing) d.append(el('div', 'meta', `📎 ${m.file.name} (not stored in the save)`));
+    else if (m.file) {
       const url = `/api/file/${m.file.id}?token=${token}`;
       if (/^image\/(png|jpeg|gif|webp)$/.test(m.file.type)) d.append(Object.assign(el('img'), { src: url, alt: m.file.name, onload: toBottom }));
-      d.append(el('br'), Object.assign(el('a', '', '📎 ' + m.file.name), { href: url, download: m.file.name }));
+      if (m.text) d.append(el('br'));
+      d.append(Object.assign(el('a', '', '📎 ' + m.file.name), { href: url, download: m.file.name }));
     }
     if (me.admin && m.effort) d.append(el('div', 'meta', m.effort));
+    if (m.loaded) d.append(el('div', 'meta', 'This message was loaded in'));
     box.append(d);
   }
+  box.querySelector('.live')?.classList.remove('live');
+  if (c.waiting && c.messages.at(-1).kind === 'step') box.lastElementChild.classList.add('live');
   if (!me.admin && c.waiting) {
     const t = el('div', 'thinking'); t.append(el('i'), el('i'), el('i')); box.append(t);
   }
@@ -133,8 +231,19 @@ function toast(text, chatId) {
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3500);
 }
 $('#toast').onclick = () => { if (toastChat) open(toastChat); $('#toast').classList.remove('show'); };
+let audio;
+function beep() {
+  try {
+    audio ||= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 740; g.gain.setValueAtTime(.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .25);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .25);
+  } catch {}
+}
 function notify(text, chatId) {
   toast(text, chatId);
+  if (prefs.sound) beep();
   navigator.vibrate?.(120);
   if (document.hidden && window.Notification?.permission === 'granted') {
     try { new Notification('PhantomAI', { body: text }); } catch {}
@@ -188,7 +297,7 @@ async function send() {
     const file = f && { name: f.name, type: f.type, data: await new Promise((res, rej) => {
       const r = new FileReader(); r.onload = () => res(r.result.split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f);
     }) };
-    const { chatId } = await post('/api/send', { chatId: from, text: value, file, effort: levels[$('#range').value][0] });
+    const { chatId } = await post('/api/send', { chatId: from, text: value, file, effort: levels[$('#range').value][0], kind: working ? kind : undefined });
     text.value = ''; text.style.height = 'auto'; $('#file').value = ''; $('#chip').hidden = true;
     if (current === from) open(chatId);
   } catch (e) { toast(e.message || "Couldn't send"); }
@@ -196,4 +305,5 @@ async function send() {
 }
 $('#send').onclick = send;
 
+applyPrefs();
 if (token) start();

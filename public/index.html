@@ -7,6 +7,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="warning" role="alertdialog" aria-labelledby="warnText">
+  <h1 id="warnText">DO NOT GIVE THIS AI ANY PRIVATE INFORMATION</h1>
+  <p>No passwords, addresses, phone numbers or secrets.</p>
+  <button class="primary" id="warnOk" disabled>Wait 3</button>
+</div>
+
 <section id="gate">
   <div class="ghost-slot"></div>
   <form id="gateForm" autocomplete="off">
@@ -30,6 +36,7 @@
     <h3 id="listTitle">Recents</h3>
     <ul id="chatList"></ul>
     <button id="newChat" class="primary">New chat</button>
+    <button id="openSettings" class="ghost-btn">⚙ Settings</button>
   </aside>
   <header>
     <button id="menu" aria-label="Menu"><i></i><i></i></button>
@@ -47,16 +54,34 @@
       <div class="label" id="effortName">Instant</div>
       <div class="track"><div class="fill"></div><i></i><i></i><i></i><i></i><input id="range" type="range" min="0" max="3" step="1" value="0" aria-label="Effort"></div>
     </div>
+    <div id="work" hidden>
+      <div class="chips"><button id="kindStep" class="pill on">Step</button><button id="kindNote" class="pill">Note</button><button id="savePreset" class="pill">+ Save as button</button></div>
+      <div class="chips" id="presets"></div>
+    </div>
     <div id="chip" hidden></div>
     <textarea id="text" rows="1" maxlength="4000" placeholder="Ask Phantom..."></textarea>
     <div class="row">
       <label class="icon" aria-label="Attach file">+<input id="file" type="file" hidden></label>
       <button id="effortBtn" class="pill">Instant</button>
+      <button id="workBtn" class="pill" hidden>Work Mode</button>
       <button id="send" class="icon" aria-label="Send">↑</button>
     </div>
     <small>Chats may be reviewed.</small>
   </div>
 </main>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <div id="nameRow"><label for="nameInput">Username</label><div class="line"><input id="nameInput" maxlength="24"><button id="saveName" class="primary">Save</button></div></div>
+  <label class="line">Accent color <input type="color" id="accent" value="#a78bfa"></label>
+  <label class="line">Text size <select id="size"><option value="14px">Small</option><option value="16px">Normal</option><option value="19px">Large</option></select></label>
+  <label class="line">Notification sound <input type="checkbox" id="sound"></label>
+  <label class="line">Animations <input type="checkbox" id="motion"></label>
+  <button id="saveAccount" class="primary">Save Account (.phantom)</button>
+  <label class="ghost-btn">Load a .phantom file<input type="file" id="loadFile" accept=".phantom" hidden></label>
+  <button id="logout" class="ghost-btn">Log out</button>
+  <button id="closeSettings" class="ghost-btn">Done</button>
+</dialog>
 
 <div id="toast"></div>
 <div id="revealScreen" hidden><div><div class="ghost-slot"></div><h1>Boo! You got pranked 👻</h1><p>PhantomAI was a real person the whole time.</p><button class="primary" id="closeReveal">Okay, you got me</button></div></div>

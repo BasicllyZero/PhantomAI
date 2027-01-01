@@ -6,5 +6,5 @@ A chat app where the replies come from the owner.
     ADMIN_CODE='your secret code' npm start
 Then open http://localhost:3000
 
-Set `ADMIN_CODE` as an environment variable on your host. Never commit it.
+Set `ADMIN_CODE` and `SAVE_KEY` (a long random string that never changes) on your host. Never commit them.
 Chats and files live in memory, so they are cleared when the server restarts.
